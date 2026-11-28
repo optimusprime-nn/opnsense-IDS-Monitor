@@ -49,11 +49,15 @@ ipswatch-cli -c D:\other\config.toml check  # use another settings file
 can decrypt the DPAPI-protected secrets). Don't run `poll` while the desktop app is monitoring the same database;
 use one or the other.
 
-**Linux, systemd**: the repository has `deploy/ipswatch.service`, which runs `ipswatch-cli run` as a service.
+**Linux, systemd**: the repository has `deploy/ipswatch.service`, which runs `/usr/local/bin/ipswatch-cli run` as a
+service (install the binary there first; see [Install](../install.html)), with its settings and database in
+`/opt/ipswatch`.
 Outside Windows there is no DPAPI, so secrets are stored as written: the config is created with mode `0600` in a
 `0700` folder, and the service sets `UMask=0077`.
 
 ```bash
+sudo useradd --system --home-dir /opt/ipswatch --shell /usr/sbin/nologin ipswatch
+sudo install -d -m 0700 -o ipswatch -g ipswatch /opt/ipswatch
 sudo cp deploy/ipswatch.service /etc/systemd/system/
 sudo systemctl enable --now ipswatch
 journalctl -u ipswatch -f
