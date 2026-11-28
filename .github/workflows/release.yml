@@ -1,7 +1,8 @@
 name: Release
 
-# Builds a release from a version tag (v1.2.3) on GitHub's Windows runner, so every published file
-# comes from checked-in code: tests, IPSWatch.exe, ipswatch-cli.exe, the installer and SHA-256 files.
+# Builds a release from a version tag (v1.2.3) on GitHub's own runners, so every published file
+# comes from checked-in code: tests, IPSWatch.exe, ipswatch-cli.exe, the installer, the Linux
+# command-line build (ipswatch-cli-linux-x86_64) and SHA-256 files.
 #
 # Signing (SignPath Foundation) switches on when the repository variable SIGNPATH_ORGANIZATION_ID
 # is set (see RELEASING.md). Then the two programs are signed first, the installer is rebuilt
@@ -152,9 +153,46 @@ jobs:
           path: release/*
           if-no-files-found: error
 
+  linux:
+    name: Linux CLI
+    runs-on: ubuntu-latest
+    # Debian 12 (glibc 2.36, OpenSSL 3): the binary runs on Debian 12+, Ubuntu 22.04+ and similar.
+    container: rust:1-bookworm
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: System libraries
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends pkg-config libssl-dev
+
+      - name: Test
+        run: cargo test --release --locked --no-default-features
+
+      - name: Build
+        # Keep the build machine's folder names out of the binary, as on Windows. ($GITHUB_WORKSPACE
+        # is the path inside the container; ${{ github.workspace }} would be the host's.)
+        run: |
+          export RUSTFLAGS="--remap-path-prefix=$GITHUB_WORKSPACE=ipswatch --remap-path-prefix=${CARGO_HOME:-/usr/local/cargo}=cargo"
+          cargo build --release --locked --no-default-features --bin ipswatch-cli
+
+      - name: Collect
+        run: |
+          mkdir -p release
+          cp target/release/ipswatch-cli release/ipswatch-cli-linux-x86_64
+          cd release
+          sha256sum ipswatch-cli-linux-x86_64 > ipswatch-cli-linux-x86_64.sha256
+          echo "SHA-256 of ipswatch-cli-linux-x86_64: \`$(cut -d' ' -f1 ipswatch-cli-linux-x86_64.sha256)\`" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release-files-linux
+          path: release/*
+          if-no-files-found: error
+
   release:
     name: Draft release
-    needs: build
+    needs: [build, linux]
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     permissions:
@@ -162,7 +200,8 @@ jobs:
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          name: release-files
+          pattern: release-files*
+          merge-multiple: true
           path: release
 
       - name: Create the draft release
@@ -181,6 +220,8 @@ jobs:
           ### Upgrading
           Run \`IPSWatch-Setup-${VERSION}.exe\` over your current install. Your settings and data are kept.
           Each file has a \`.sha256\` beside it: \`Get-FileHash IPSWatch-Setup-${VERSION}.exe -Algorithm SHA256\`
+
+          Linux (command line): \`ipswatch-cli-linux-x86_64\`, for Debian 12+, Ubuntu 22.04+ and similar. Check it with \`sha256sum -c ipswatch-cli-linux-x86_64.sha256\`.
 
           Built from ${GITHUB_SHA::7} by [this workflow run](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}). ${signed}
           EOF

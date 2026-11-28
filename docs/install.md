@@ -37,7 +37,16 @@ You need the Rust toolchain (`rustup`, MSVC target). For the installer you also 
 # and (with Inno Setup 6 installed) dist\IPSWatch-Setup-<version>.exe
 ```
 
-On Linux, build only the CLI:
+On Linux, download `ipswatch-cli-linux-x86_64` from the
+[releases page](https://github.com/optimusprime-nn/opnsense-IDS-Monitor/releases/latest) (Debian 12+, Ubuntu 22.04+
+and similar, x86-64), check it and install it:
+
+```bash
+sha256sum -c ipswatch-cli-linux-x86_64.sha256
+sudo install -m 0755 ipswatch-cli-linux-x86_64 /usr/local/bin/ipswatch-cli
+```
+
+Or build only the CLI yourself:
 
 ```bash
 cargo build --release --no-default-features --bin ipswatch-cli

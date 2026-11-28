@@ -1,6 +1,7 @@
-# Linux service for the command-line build (cargo build --release --bin ipswatch-cli).
-# /opt/ipswatch should hold only the config and database (owned by ipswatch, mode 0700); in
-# production put the binary where the ipswatch user cannot write, e.g. /usr/local/bin.
+# Linux service for the command-line build (ipswatch-cli-linux-x86_64 from the releases page,
+# or cargo build --release --no-default-features --bin ipswatch-cli), installed as
+# /usr/local/bin/ipswatch-cli where the ipswatch user cannot change it.
+# /opt/ipswatch holds only the config and database (owned by ipswatch, mode 0700).
 [Unit]
 Description=ipswatch - OPNsense IPS monitor
 After=network-online.target
@@ -10,7 +11,7 @@ Wants=network-online.target
 Type=simple
 User=ipswatch
 WorkingDirectory=/opt/ipswatch
-ExecStart=/opt/ipswatch/ipswatch-cli -c /opt/ipswatch/config.toml run
+ExecStart=/usr/local/bin/ipswatch-cli -c /opt/ipswatch/config.toml run
 Restart=on-failure
 RestartSec=10
 NoNewPrivileges=true

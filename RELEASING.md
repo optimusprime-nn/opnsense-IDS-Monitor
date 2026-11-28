@@ -16,8 +16,8 @@ personal computer, so that SignPath Foundation can sign them (see `docs/code-sig
    git push origin v1.2.3
    ```
 3. The workflow checks that the tag matches `Cargo.toml` and runs the tests. It then builds the
-   exes, the installer and the SHA-256 files, signs them once signing is set up, and creates a
-   **draft** release.
+   exes, the installer, the Linux CLI (`ipswatch-cli-linux-x86_64`) and the SHA-256 files, signs
+   the Windows files once signing is set up, and creates a **draft** release.
 4. When signing is set up, approve the two signing requests in SignPath (programs, then
    installer) while the workflow waits.
 5. Write the release notes in the draft, check the files, and press **Publish**.
