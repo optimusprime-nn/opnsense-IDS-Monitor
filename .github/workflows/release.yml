@@ -1,0 +1,188 @@
+name: Release
+
+# Builds a release from a version tag (v1.2.3) on GitHub's Windows runner, so every published file
+# comes from checked-in code: tests, IPSWatch.exe, ipswatch-cli.exe, the installer and SHA-256 files.
+#
+# Signing (SignPath Foundation) switches on when the repository variable SIGNPATH_ORGANIZATION_ID
+# is set (see RELEASING.md). Then the two programs are signed first, the installer is rebuilt
+# around the signed programs, and the installer itself is signed.
+#
+# The result is a DRAFT release: nothing is public until a maintainer reviews and publishes it.
+# Pull requests that touch the release files run the build part only, never a release.
+
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - build.ps1
+      - installer/**
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  SIGNING: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+
+jobs:
+  build:
+    name: Build${{ vars.SIGNPATH_ORGANIZATION_ID != '' && ' and sign' || '' }}
+    runs-on: windows-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Version
+        id: version
+        shell: pwsh
+        run: |
+          $v = (Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"(.+)"').Matches[0].Groups[1].Value
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$v") {
+            throw "Tag $env:GITHUB_REF_NAME does not match the version in Cargo.toml ($v)"
+          }
+          "version=$v" >> $env:GITHUB_OUTPUT
+
+      - name: Inno Setup
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup --no-progress -y
+            if ($LASTEXITCODE -ne 0) { throw "installing Inno Setup failed" }
+          }
+
+      - name: Test and build (build.ps1)
+        shell: pwsh
+        run: ./build.ps1
+
+      # ---- signing: programs first, so the installer carries signed programs
+      - name: Stage programs for signing
+        if: env.SIGNING == 'true'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force sign\programs | Out-Null
+          Copy-Item dist\IPSWatch.exe, dist\ipswatch-cli.exe sign\programs\
+
+      - name: Upload programs for signing
+        id: programs
+        if: env.SIGNING == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: programs-unsigned
+          path: sign/programs/*
+          if-no-files-found: error
+
+      - name: Sign programs (SignPath)
+        if: env.SIGNING == 'true'
+        uses: signpath/github-action-submit-signing-request@c92b958760219087e01f8d67a1669ed57afe2627 # v2
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG }}
+          artifact-configuration-slug: programs
+          github-artifact-id: ${{ steps.programs.outputs.artifact-id }}
+          output-artifact-directory: signed/programs
+
+      - name: Rebuild the installer around the signed programs
+        if: env.SIGNING == 'true'
+        shell: pwsh
+        run: |
+          Copy-Item signed\programs\IPSWatch.exe, signed\programs\ipswatch-cli.exe target\release\ -Force
+          Copy-Item signed\programs\IPSWatch.exe, signed\programs\ipswatch-cli.exe dist\ -Force
+          ./build.ps1 -InstallerOnly
+          New-Item -ItemType Directory -Force sign\installer | Out-Null
+          # A fixed name inside the signing artifact; renamed back below.
+          Copy-Item "dist\IPSWatch-Setup-${{ steps.version.outputs.version }}.exe" sign\installer\IPSWatch-Setup.exe
+
+      - name: Upload installer for signing
+        id: installer
+        if: env.SIGNING == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: installer-unsigned
+          path: sign/installer/IPSWatch-Setup.exe
+          if-no-files-found: error
+
+      - name: Sign installer (SignPath)
+        if: env.SIGNING == 'true'
+        uses: signpath/github-action-submit-signing-request@c92b958760219087e01f8d67a1669ed57afe2627 # v2
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG }}
+          artifact-configuration-slug: installer
+          github-artifact-id: ${{ steps.installer.outputs.artifact-id }}
+          output-artifact-directory: signed/installer
+
+      - name: Check signatures
+        if: env.SIGNING == 'true'
+        shell: pwsh
+        run: |
+          Copy-Item signed\installer\IPSWatch-Setup.exe "dist\IPSWatch-Setup-${{ steps.version.outputs.version }}.exe" -Force
+          foreach ($f in 'IPSWatch.exe', 'ipswatch-cli.exe', 'IPSWatch-Setup-${{ steps.version.outputs.version }}.exe') {
+            $s = Get-AuthenticodeSignature "dist\$f"
+            "$f : $($s.Status) - $($s.SignerCertificate.Subject)"
+            if ($s.Status -ne 'Valid') { throw "$f is not validly signed" }
+          }
+
+      # ---- the files of the release, with fresh checksums (after signing, if any)
+      - name: Collect release files
+        shell: pwsh
+        run: |
+          $v = "${{ steps.version.outputs.version }}"
+          New-Item -ItemType Directory -Force release | Out-Null
+          "### Release files" >> $env:GITHUB_STEP_SUMMARY
+          foreach ($f in 'IPSWatch.exe', 'ipswatch-cli.exe', "IPSWatch-Setup-$v.exe") {
+            Copy-Item "dist\$f" release\
+            $h = (Get-FileHash "release\$f" -Algorithm SHA256).Hash.ToLower()
+            "$h  $f" | Out-File -Encoding ascii "release\$f.sha256"
+            "SHA-256 of ${f}: ``$h``" >> $env:GITHUB_STEP_SUMMARY
+          }
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release-files
+          path: release/*
+          if-no-files-found: error
+
+  release:
+    name: Draft release
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: release-files
+          path: release
+
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          signed="Not code-signed."
+          if [ "${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}" = "true" ]; then
+            signed="Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org)."
+          fi
+          cat > notes.md <<EOF
+          _Release notes to be written before publishing._
+
+          ### Upgrading
+          Run \`IPSWatch-Setup-${VERSION}.exe\` over your current install. Your settings and data are kept.
+          Each file has a \`.sha256\` beside it: \`Get-FileHash IPSWatch-Setup-${VERSION}.exe -Algorithm SHA256\`
+
+          Built from ${GITHUB_SHA::7} by [this workflow run](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}). ${signed}
+          EOF
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
+            --title "IPS Watch ${VERSION}" --notes-file notes.md release/*
