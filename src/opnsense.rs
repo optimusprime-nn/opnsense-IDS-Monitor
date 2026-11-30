@@ -48,6 +48,13 @@ impl OPNsense {
         }
         let mut tls = native_tls::TlsConnector::builder();
         if !cfg.verify_tls {
+            // Opt-in only (verify_tls defaults to true). Say so once per run, so it isn't forgotten.
+            static WARNED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+            if !WARNED.swap(true, std::sync::atomic::Ordering::Relaxed) {
+                log::warn!(
+                    "TLS certificate checking for the firewall is OFF (Settings > Verify TLS certificate).                      Anyone on the network path could read the API key; use a CA certificate file instead."
+                );
+            }
             tls.danger_accept_invalid_certs(true).danger_accept_invalid_hostnames(true);
         }
         if !cfg.ca_file.trim().is_empty() {
