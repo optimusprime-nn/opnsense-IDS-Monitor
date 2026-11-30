@@ -1,6 +1,6 @@
 [package]
 name = "ipswatch"
-version = "1.4.1"
+version = "1.4.2"
 edition = "2021"
 description = "Capture OPNsense IPS (Suricata) alerts and flag potential unwanted access"
 license = "GPL-3.0-or-later"
