@@ -450,7 +450,7 @@ impl DnsKind {
     }
     pub fn product(self) -> &'static str {
         match self {
-            DnsKind::Technitium => "Technitium",
+            DnsKind::Technitium => "Technitium / RUSTyDNS",
             DnsKind::Unbound => "Unbound",
         }
     }

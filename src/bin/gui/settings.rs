@@ -546,12 +546,12 @@ impl SettingsForm {
     }
 
     fn dns(&mut self, ui: &mut Ui, actions: &mut Vec<Action>) {
-        ui.label("Watches your DNS servers - Technitium, or OPNsense's built-in Unbound: each one answering, upstream failures, blocklists, unusual clients, settings changes, and WAN port forwards to them. Results are on the DNS page.");
+        ui.label("Watches your DNS servers - Technitium or RUSTyDNS, or OPNsense's built-in Unbound: each one answering, upstream failures, blocklists, unusual clients, settings changes, and WAN port forwards to them. Results are on the DNS page.");
         ui.add_space(8.0);
         let show = self.show_secrets;
         let d = &mut self.draft.dns;
         grid(ui, "dns_http", |ui| {
-            row(ui, "Allow unencrypted HTTP", "Not recommended: http:// consoles send the API token in the clear. Enable HTTPS in Technitium (Settings > Web Service)", |ui| {
+            row(ui, "Allow unencrypted HTTP", "Not recommended: http:// consoles send the API token in the clear. Enable HTTPS in the server's console (Settings > Web Service)", |ui| {
                 ui.checkbox(&mut d.allow_http, "");
             });
         });
@@ -566,16 +566,16 @@ impl SettingsForm {
                             remove = Some(i);
                         }
                     });
-                    row(ui, "Server type", "Technitium is read through its own API with a token; Unbound through the firewall API (Firewall section)", |ui| {
+                    row(ui, "Server type", "Technitium and RUSTyDNS are read through their API with a token; Unbound through the firewall API (Firewall section)", |ui| {
                         ComboBox::from_id_salt(format!("dns_kind{i}")).selected_text(srv.kind.product()).show_ui(ui, |ui| {
-                            ui.selectable_value(&mut srv.kind, DnsKind::Technitium, "Technitium");
+                            ui.selectable_value(&mut srv.kind, DnsKind::Technitium, "Technitium / RUSTyDNS");
                             ui.selectable_value(&mut srv.kind, DnsKind::Unbound, "Unbound (OPNsense)");
                         });
                     });
                     match srv.kind {
                         DnsKind::Technitium => {
                             row(ui, "Web console URL", "e.g. https://192.168.1.53:53443 - test queries go to this host on port 53", |ui| text(ui, &mut srv.url, 300.0));
-                            row(ui, "API token", "Technitium: Administration > Sessions > Create Token (a read-only user is enough)", |ui| {
+                            row(ui, "API token", "In the server's console: Administration > Sessions > Create Token (a read-only user is enough)", |ui| {
                                 ui.add(TextEdit::singleline(&mut srv.token).password(!show).desired_width(360.0));
                             });
                         }
@@ -610,12 +610,12 @@ impl SettingsForm {
             row(ui, "Upstream failure alert (%)", "SERVFAIL share of the last hour's queries", |ui| {
                 ui.add(DragValue::new(&mut d.servfail_pct).range(0.5..=100.0).speed(0.5));
             });
-            row(ui, "Blocklist age alert (hours)", "Technitium only (OPNsense doesn't report when Unbound's lists were downloaded)", |ui| num(ui, &mut d.blocklist_max_age_hours, 1..=2160));
+            row(ui, "Blocklist age alert (hours)", "Technitium and RUSTyDNS only (OPNsense doesn't report when Unbound's lists were downloaded)", |ui| num(ui, &mut d.blocklist_max_age_hours, 1..=2160));
             row(ui, "Busy client threshold (queries/hour)", "Below this a client is never unusual", |ui| num(ui, &mut d.client_queries_per_hour, 100..=1_000_000));
             row(ui, "Busy client factor", "... and it must be this many times its usual hourly rate", |ui| {
                 ui.add(DragValue::new(&mut d.client_spike_factor).range(1.5..=100.0).speed(0.5));
             });
-            row(ui, "NXDOMAIN burst (per client per check)", "Many lookups of names that don't exist = possible malware (DGA). Needs a query-log app in Technitium, or statistics on for Unbound", |ui| {
+            row(ui, "NXDOMAIN burst (per client per check)", "Many lookups of names that don't exist = possible malware (DGA). Needs a query-log app in Technitium or RUSTyDNS, or statistics on for Unbound", |ui| {
                 num(ui, &mut d.nxdomain_burst, 10..=100_000)
             });
             row(ui, "Zone / settings change alerts", "", |ui| {

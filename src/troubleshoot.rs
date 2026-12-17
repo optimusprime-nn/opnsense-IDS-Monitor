@@ -887,7 +887,7 @@ fn explain_sites(store: &Store, rows: &[LogRow], rep: &mut Report) {
             if all_down {
                 "None of the test sites work from this PC, so the internet connection itself is down (see Internet / Clock / Services above)."
             } else if site.error.contains("blocklist") {
-                "Your DNS server answers with a blocked address, so a DNS blocklist (Technitium, Unbound DNSBL or AdGuard) contains this name or one it depends on."
+                "Your DNS server answers with a blocked address, so a DNS blocklist (Technitium, RUSTyDNS, Unbound DNSBL or AdGuard) contains this name or one it depends on."
             } else if site.error.contains("DNS") {
                 "The name can't be resolved: the DNS server is down, can't reach upstream, or DNSSEC fails (a wrong firewall clock causes that)."
             } else if site.error.contains("HTTPS") {
@@ -902,7 +902,7 @@ fn explain_sites(store: &Store, rows: &[LogRow], rep: &mut Report) {
                 "Services > Intrusion Detection > Administration > Rules: search the SID and set its action to Alert (or add it to IPS Watch's ignore list if it's a false positive).",
             ]);
         } else if site.error.contains("blocklist") {
-            issue = issue.manual(&["Add the name to the allow list of your DNS blocklist (Technitium: Settings > Blocking > Allowed; Unbound: Services > Unbound DNS > Blocklist > Allowlist)."]);
+            issue = issue.manual(&["Add the name to the allow list of your DNS blocklist (Technitium or RUSTyDNS: Settings > Blocking > Allowed; Unbound: Services > Unbound DNS > Blocklist > Allowlist)."]);
         }
         rep.issues.push(issue);
     }

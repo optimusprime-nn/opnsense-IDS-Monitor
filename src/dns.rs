@@ -169,7 +169,7 @@ pub fn engine_of(settings: &Value) -> String {
         }
     }
     if settings.get("dnsTlsCertificateManagedByAcme").is_some() {
-        "RUSTy-DNS".to_string()
+        "RUSTyDNS".to_string()
     } else {
         "Technitium".to_string()
     }
@@ -628,7 +628,7 @@ fn check_technitium(cfg: &Config, store: &Store, srv: &DnsServerCfg, exposure: &
                 key: format!("dns:health:{host}:api"),
                 kind: "dns",
                 severity: Severity::Medium,
-                title: format!("DNS {label}: can't read the Technitium API"),
+                title: format!("DNS {label}: can't read the server's API"),
                 reasons: vec![st.api_error.clone(), format!("console {}", srv.url)],
                 targets: vec![host.clone()],
             });
@@ -638,6 +638,16 @@ fn check_technitium(cfg: &Config, store: &Store, srv: &DnsServerCfg, exposure: &
     st.api_ok = true;
     st.engine = engine_of(&set);
     st.version = s(&set, "version");
+    if st.version.is_empty() {
+        // Some servers (RUSTyDNS) leave their name and version out of the settings and give
+        // them with the session instead.
+        if let Ok(info) = api.get("user/session/get", &[]).map(|v| v.get("info").cloned().unwrap_or(Value::Null)) {
+            st.version = s(&info, "version");
+            if info.get("product").is_some() {
+                st.engine = engine_of(&info);
+            }
+        }
+    }
     st.up_since = s(&set, "uptimestamp");
     st.server_domain = s(&set, "dnsServerDomain");
     st.recursion = s(&set, "recursion");
@@ -766,7 +776,7 @@ fn check_clients(cfg: &Config, store: &Store, api: &Technitium, st: &mut ServerS
         }
     };
     let rows = arr(&v, "topClients").iter().map(|c| (s(c, "name"), s(c, "domain"), u(c, "hits"))).collect();
-    score_clients(cfg, store, st, rows, "see the top domains for this client in Technitium", out);
+    score_clients(cfg, store, st, rows, "see the top domains for this client in the DNS server's console", out);
 }
 
 /// Compare each client's queries in the last hour with its learned usual rate and report spikes.
@@ -1258,7 +1268,7 @@ mod tests {
     #[test]
     fn a_server_that_speaks_the_technitium_api_is_named_for_what_it_is() {
         assert_eq!(engine_of(&json!({"version": "15.6.2.15", "recursion": "UseSpecifiedNetworkACL"})), "Technitium");
-        assert_eq!(engine_of(&json!({"version": "1.1.1", "dnsTlsCertificateManagedByAcme": false})), "RUSTy-DNS");
+        assert_eq!(engine_of(&json!({"version": "1.1.1", "dnsTlsCertificateManagedByAcme": false})), "RUSTyDNS");
         // The server's own name comes first, whatever else it sends.
         assert_eq!(engine_of(&json!({"version": "1.1.1", "product": "RUSTy-DNS", "dnsTlsCertificateManagedByAcme": false})), "RUSTy-DNS");
         assert_eq!(engine_of(&json!({"version": "2.0.0", "product": " RUSTyDNS "})), "RUSTyDNS");

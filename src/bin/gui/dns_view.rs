@@ -27,8 +27,10 @@ fn tile(ui: &mut Ui, big: RichText, small: &str) {
 fn table(ui: &mut Ui, id: &str, headers: &[&str], widths: &[f32], rows: Vec<Vec<String>>) -> Option<String> {
     let mut clicked = None;
     let mut t = TableBuilder::new(ui).id_salt(id).striped(true).max_scroll_height(260.0).cell_layout(egui::Layout::left_to_right(egui::Align::Center));
+    // Each column as wide as its widest text (never narrower than given), so long values
+    // don't run into the next column.
     for w in widths {
-        t = t.column(Column::initial(*w));
+        t = t.column(Column::auto().at_least(*w).resizable(true));
     }
     t.column(Column::remainder())
         .header(22.0, |mut h| {
@@ -105,10 +107,10 @@ pub fn show(ui: &mut Ui, snap: Option<&Snapshot>, problems: &[Finding], busy: bo
                 }
             });
             let mut info = vec![];
-            if !srv.version.is_empty() {
-                info.push(format!("{} {}", srv.product(), srv.version));
-            } else if srv.backend == "unbound" {
+            if srv.backend == "unbound" {
                 info.push("OPNsense Unbound".into());
+            } else if srv.api_ok {
+                info.push(format!("{} {}", srv.product(), srv.version).trim_end().to_string());
             }
             if !srv.update.is_empty() {
                 info.push(format!("update {} available", srv.update));
@@ -242,7 +244,7 @@ fn server_details(ui: &mut Ui, srv: &ServerStatus, dark: bool, action: &mut Acti
         } else if srv.api_ok && srv.backend == "unbound" {
             ui.weak("NXDOMAIN bursts per client need Unbound statistics (Reporting > Unbound DNS).");
         } else if srv.api_ok {
-            ui.weak("NXDOMAIN bursts per client need a query-log app (e.g. \"Query Logs (Sqlite)\" from Technitium's App Store).");
+            ui.weak("NXDOMAIN bursts per client need a query-log app (e.g. \"Query Logs (Sqlite)\" from the App Store in Technitium or RUSTyDNS).");
         }
 
         if srv.backend != "unbound" {
