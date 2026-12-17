@@ -215,6 +215,11 @@ impl Technitium {
 
     /// GET /api/<path>; returns the `response` object. The token is never part of an error.
     pub fn get(&self, path: &str, query: &[(&str, &str)]) -> Result<Value> {
+        Ok(self.call(path, query)?.get("response").cloned().unwrap_or(Value::Null))
+    }
+
+    /// The whole answer: the session calls give their fields beside `status`, not in `response`.
+    pub fn call(&self, path: &str, query: &[(&str, &str)]) -> Result<Value> {
         let url = format!("{}/api/{}", self.base, path.trim_start_matches('/'));
         let mut r = self.agent.get(&url).query("token", &self.token);
         for (k, v) in query {
@@ -226,7 +231,7 @@ impl Technitium {
             Err(ureq::Error::Transport(t)) => bail!("{path}: {}", self.redact(&t.to_string())),
         };
         match v.get("status").and_then(Value::as_str) {
-            Some("ok") => Ok(v.get("response").cloned().unwrap_or(Value::Null)),
+            Some("ok") => Ok(v),
             Some("invalid-token") => bail!("the API token was rejected (invalid or expired)"),
             Some(other) => bail!("{path}: {other}: {}", s(&v, "errorMessage")),
             None => bail!("{path}: unexpected response"),
@@ -641,7 +646,7 @@ fn check_technitium(cfg: &Config, store: &Store, srv: &DnsServerCfg, exposure: &
     if st.version.is_empty() {
         // Some servers (RUSTyDNS) leave their name and version out of the settings and give
         // them with the session instead.
-        if let Ok(info) = api.get("user/session/get", &[]).map(|v| v.get("info").cloned().unwrap_or(Value::Null)) {
+        if let Ok(info) = api.call("user/session/get", &[]).map(|v| v.get("info").cloned().unwrap_or(Value::Null)) {
             st.version = s(&info, "version");
             if info.get("product").is_some() {
                 st.engine = engine_of(&info);
